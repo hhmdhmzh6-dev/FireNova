@@ -1,0 +1,130 @@
+/*
+  FireNova - Smart Fire Protection System (prototype firmware)
+  Board : Arduino Uno
+  Parts : MQ-2 smoke/gas sensor, IR flame sensor, 1-channel relay + 12V pump,
+          active buzzer, HC-06 Bluetooth module
+
+  Serial protocol over Bluetooth (9600 baud, newline-terminated text)
+
+  Arduino -> App, once per second:
+      S,<smoke 0-1023>,<flame 0/1>,<fire 0/1>,<pump 0/1>,<alarm 0/1>,<warmup 0/1>
+
+  App -> Arduino:
+      P1 / P0   pump (sprinkler) on / off
+      B1 / B0   buzzer on / off
+
+  Behaviour
+    - Fire = flame detected OR smoke above SMOKE_THRESHOLD (after warm-up).
+    - On fire, the pump and buzzer start automatically and keep running until
+      the fire has been clear for CLEAR_MS.
+    - P0 / B0 from the app stop the output; if the fire is still present the
+      system re-triggers on the next loop. That is intended.
+    - The system works on its own even when no phone is connected.
+
+  Wiring (see README):
+      MQ-2 AO -> A0        Flame DO -> D2       Relay IN -> D7
+      Buzzer  -> D8        HC-06 TXD -> D10     HC-06 RXD <- D11 (via divider)
+*/
+
+#include <SoftwareSerial.h>
+
+// ---------- Pins ----------
+const uint8_t PIN_SMOKE  = A0;
+const uint8_t PIN_FLAME  = 2;
+const uint8_t PIN_RELAY  = 7;
+const uint8_t PIN_BUZZER = 8;
+const uint8_t BT_RX      = 10;  // Arduino receives  <- HC-06 TXD
+const uint8_t BT_TX      = 11;  // Arduino transmits -> HC-06 RXD (use divider)
+
+// ---------- Settings (tune these) ----------
+const bool RELAY_ACTIVE_LOW = true;   // most 1-channel relay modules switch on LOW
+const bool FLAME_ACTIVE_LOW = true;   // most IR flame modules output LOW on flame
+const int  SMOKE_THRESHOLD  = 400;    // 0-1023, calibrate in clean air first
+const unsigned long WARMUP_MS = 20000UL;   // MQ-2 heater warm-up
+const unsigned long REPORT_MS = 1000UL;    // status report interval
+const unsigned long CLEAR_MS  = 10000UL;   // fire must be gone this long to stop
+
+SoftwareSerial bt(BT_RX, BT_TX);
+
+bool pumpOn = false;
+bool alarmOn = false;
+bool autoActive = false;
+unsigned long lastFireMs = 0;
+unsigned long lastReportMs = 0;
+String cmd = "";
+
+void setRelay(bool on) {
+  pumpOn = on;
+  bool level = RELAY_ACTIVE_LOW ? !on : on;
+  digitalWrite(PIN_RELAY, level ? HIGH : LOW);
+}
+
+void setBuzzer(bool on) {
+  alarmOn = on;
+  digitalWrite(PIN_BUZZER, on ? HIGH : LOW);
+}
+
+void handleCommand(const String &c) {
+  if (c == "P1") setRelay(true);
+  else if (c == "P0") { setRelay(false); autoActive = false; }
+  else if (c == "B1") setBuzzer(true);
+  else if (c == "B0") { setBuzzer(false); autoActive = false; }
+}
+
+void setup() {
+  // Set the relay to OFF before switching the pin to OUTPUT (avoids a pump blip at boot)
+  digitalWrite(PIN_RELAY, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  pinMode(PIN_RELAY, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_FLAME, INPUT);
+  setRelay(false);
+  setBuzzer(false);
+  bt.begin(9600);  // HC-06 default baud rate
+}
+
+void loop() {
+  unsigned long now = millis();
+  bool warmingUp = now < WARMUP_MS;
+
+  int smoke = analogRead(PIN_SMOKE);
+  bool flame = FLAME_ACTIVE_LOW ? (digitalRead(PIN_FLAME) == LOW)
+                                : (digitalRead(PIN_FLAME) == HIGH);
+  bool fire = !warmingUp && (flame || smoke > SMOKE_THRESHOLD);
+
+  // Automatic suppression
+  if (fire) {
+    lastFireMs = now;
+    if (!autoActive) {
+      autoActive = true;
+      setRelay(true);
+      setBuzzer(true);
+    }
+  } else if (autoActive && (now - lastFireMs > CLEAR_MS)) {
+    autoActive = false;
+    setRelay(false);
+    setBuzzer(false);
+  }
+
+  // Commands from the app
+  while (bt.available()) {
+    char ch = (char)bt.read();
+    if (ch == '\n' || ch == '\r') {
+      if (cmd.length() > 0) handleCommand(cmd);
+      cmd = "";
+    } else if (cmd.length() < 8) {
+      cmd += ch;
+    }
+  }
+
+  // Status report
+  if (now - lastReportMs >= REPORT_MS) {
+    lastReportMs = now;
+    bt.print("S,");
+    bt.print(smoke);   bt.print(',');
+    bt.print(flame);   bt.print(',');
+    bt.print(fire);    bt.print(',');
+    bt.print(pumpOn);  bt.print(',');
+    bt.print(alarmOn); bt.print(',');
+    bt.println(warmingUp);
+  }
+}
