@@ -54,7 +54,7 @@ FireNova closes that gap with automatic detection, automatic suppression, and a 
 ---
 
 ## 🔌 Circuit Wiring
-Schematics and photos go in the [`/Hardware_and_Wiring`](./Hardware_and_Wiring) folder.
+Schematics and photos go in the [`/hardware/wiring`](./hardware/wiring) folder.
 
 | Part | Arduino pin |
 | :--- | :--- |
@@ -74,7 +74,7 @@ Schematics and photos go in the [`/Hardware_and_Wiring`](./Hardware_and_Wiring) 
 ---
 
 ## 🧠 Firmware
-Sketch: [`Firmware/FireNova/FireNova.ino`](./Firmware/FireNova/FireNova.ino). Upload it with the Arduino IDE (board: Arduino Uno). It only needs the built-in `SoftwareSerial` library.
+Sketch: [`hardware/FireNova/FireNova.ino`](./hardware/FireNova/FireNova.ino). Upload it with the Arduino IDE (board: Arduino Uno). It only needs the built-in `SoftwareSerial` library.
 
 Settings at the top of the sketch: `SMOKE_THRESHOLD` (calibrate in clean air first), `RELAY_ACTIVE_LOW`, `FLAME_ACTIVE_LOW`.
 
@@ -91,10 +91,10 @@ Tip: test the firmware first with any "Bluetooth serial terminal" app before usi
 ---
 
 ## 📱 Mobile App
-Flutter app in [`/lib`](./lib). Bluetooth works on **Android only**, because the HC-06 uses Bluetooth Classic (SPP).
+Flutter app in [`/app`](./app) (source in [`app/lib`](./app/lib)). Bluetooth works on **Android only**, because the HC-06 uses Bluetooth Classic (SPP).
 
 ### Setup
-1. Install Flutter (3.27 or newer) and create a project, or use this one.
+1. Install Flutter (3.27 or newer). Create a Flutter project, then copy the files from `app/lib` into its `lib` folder.
 2. Add the packages:
    ```bash
    flutter pub add flutter_bluetooth_serial permission_handler shared_preferences crypto
@@ -129,13 +129,15 @@ UI design: [Figma prototype](https://www.figma.com/design/OloJHT8AruFbRG4oVcxleP
 ## 🗂️ Project Structure
 ```
 FireNova/
-├── Firmware/FireNova/FireNova.ino   # Arduino sketch
-├── Hardware_and_Wiring/             # schematics and photos
-├── lib/
-│   ├── main.dart                    # app entry, login, shell, fire alert
-│   ├── core.dart                    # palette, settings, local auth, widgets
-│   ├── tabs.dart                    # Home, Monitoring, History, Settings
-│   └── bluetooth_link.dart          # HC-06 connection and protocol parser
+├── hardware/
+│   ├── FireNova/FireNova.ino        # Arduino sketch
+│   └── wiring/                      # schematics and photos
+├── app/
+│   └── lib/
+│       ├── main.dart                # app entry, login, shell, fire alert
+│       ├── core.dart                # palette, settings, local auth, widgets
+│       ├── tabs.dart                # Home, Monitoring, History, Settings
+│       └── bluetooth_link.dart      # HC-06 connection and protocol parser
 └── README.md
 ```
 
